@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Ultimate F1 Racing — A modular browser-based Formula 1 racing game powered by HTML5 Canvas.">
+    <title>Ultimate F1 Racing</title>
+    <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
+    <link rel="preload" as="image" href="assets/images/hero-car.jpg">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="game-shell" aria-label="Ultimate F1 Racing">
+        <!-- Full-viewport 3D WebGL Racing World (Three.js Chase & Cockpit Views) -->
+        <div id="webgl-container" class="webgl-container hidden" aria-hidden="true" aria-label="3D Formula 1 racing view"></div>
+
+        <!-- Subtle screen-edge flash on barrier impact -->
+        <div id="collision-flash" class="collision-flash" aria-hidden="true"></div>
+
+        <!-- Subtle peripheral high-speed lines overlay (never blocks road) -->
+        <div id="speed-lines" class="speed-lines" aria-hidden="true"></div>
+
+        <!-- Fallback 2D HTML5 Canvas rendering surface -->
+        <canvas id="game-canvas" aria-label="Formula 1 race track canvas">
+            Your browser does not support the HTML5 Canvas element required to run Ultimate F1 Racing.
+        </canvas>
+
+        <!-- Optional debug FPS badge (toggle with F3 or Settings) -->
+        <div id="fps-badge" class="fps-badge hidden" aria-hidden="true">60 FPS</div>
+
+        <!-- Toast notification for instant UI feedback -->
+        <div id="ui-toast" class="ui-toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- ================================================================
+             Top Navigation Bar (Logo + Active Chassis + Controls + Profile)
+             ================================================================ -->
+        <header id="top-nav" class="top-nav" aria-label="Primary Navigation">
+            <button id="btn-logo-home" type="button" class="nav-brand" title="Return to Main Menu">
+                <svg class="nav-logo-mark" viewBox="0 0 40 28" width="36" height="25" aria-hidden="true">
+                    <path d="M2 24 L14 4 L22 4 L10 24 Z" fill="#e10600"/>
+                    <path d="M16 24 L28 4 L38 4 L26 24 Z" fill="#f5f7fa"/>
+                </svg>
+                <span class="nav-brand-text">
+                    <span class="nav-brand-top">ULTIMATE</span>
+                    <span class="nav-brand-sub"><span class="brand-red">F1</span> RACING</span>
+                </span>
+            </button>
+
+            <div class="nav-center">
+                <span class="nav-meta-dot" aria-hidden="true"></span>
+                <span class="nav-meta-label">ACTIVE CHASSIS:</span>
+                <span id="nav-active-car" class="nav-meta-value">VX-26 CRIMSON</span>
+            </div>
+
+            <div class="nav-right">
+                <div class="nav-credits-chip" title="Available Race Credits">
+                    <span class="credits-dot" aria-hidden="true"></span>
+                    <span id="nav-credits" class="nav-credits-val">25,000 CR</span>
+                </div>
+
+                <button id="btn-nav-controls" type="button" class="nav-icon-btn" title="View Controls">
+                    <span class="nav-icon-glyph" aria-hidden="true">⌨</span>
+                    <span class="nav-btn-label">CONTROLS</span>
+                </button>
+
+                <button id="btn-profile" type="button" class="profile-pill" title="Open Championship Hub">
+                    <span id="profile-avatar-text" class="profile-avatar" aria-hidden="true">FER</span>
+                    <span class="profile-meta">
+                        <span id="profile-name-text" class="profile-name">FER DRIVER 1</span>
+                        <span id="profile-sub-text" class="profile-sub">LVL 12 &middot; 25,000 CR</span>
+                    </span>
+                </button>
+            </div>
+        </header>
+
+        <!-- ================================================================
+             Cinematic Main Menu Landing Screen
+             ================================================================ -->
+        <section id="menu-overlay" class="overlay menu-overlay" aria-label="Main Menu">
+            <!-- Hero car visual layer with subtle animated lighting & parallax -->
+            <div id="hero-car-stage" class="hero-car-stage" aria-hidden="true">
+                <img
+                    src="assets/images/hero-car.jpg"
+                    alt=""
+                    class="hero-car-image"
+                >
+                <div class="hero-light-sweep"></div>
+                <div class="hero-speed-lines"></div>
+                <div class="hero-vignette"></div>
+            </div>
+
+            <!-- Subtle floating crimson/white ambient sparks -->
+            <div class="ambient-particles" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span>
+            </div>
+
+            <!-- Left-aligned Racing Title & Primary Menu Navigation -->
+            <div class="menu-content">
+                <div class="eyebrow">
+                    <span class="accent-bar"></span>
+                    <span>SEASON 2026</span>
+                    <span class="sep">&bull;</span>
+                    <span>WORLD SERIES</span>
+                </div>
+
+                <h1 class="brand-title">
+                    <span class="brand-top">ULTIMATE</span>
+                    <span class="brand-main"><span class="brand-f1">F1</span> RACING</span>
+                </h1>
+
+                <p class="tagline">
+                    Precision carbon aero. Zero compromise. Built for the apex.
+                </p>
+
+                <nav class="menu-nav" aria-label="Main Menu Options">
+                    <button id="btn-start-race" type="button" class="menu-btn menu-btn-primary">
+                        <span class="menu-btn-index">01</span>
+                        <span class="menu-btn-text">
+                            <span class="menu-btn-label">START RACE</span>
+                            <span class="menu-btn-sub">Select circuit &amp; grid settings</span>
+                        </span>
+                        <span class="menu-btn-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+
+                    <button id="btn-garage" type="button" class="menu-btn">
+                        <span class="menu-btn-index">02</span>
+                        <span class="menu-btn-text">
+                            <span class="menu-btn-label">GARAGE</span>
+                            <span class="menu-btn-sub">Inspect chassis &amp; liveries</span>
+                        </span>
+                        <span class="menu-btn-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+
+                    <button id="btn-career" type="button" class="menu-btn">
+                        <span class="menu-btn-index">03</span>
+                        <span class="menu-btn-text">
+                            <span class="menu-btn-label">CAREER MODE</span>
+                            <span class="menu-btn-sub">Teams, standings &amp; championship</span>
+                        </span>
+                        <span class="menu-btn-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+
+                    <button id="btn-settings" type="button" class="menu-btn">
+                        <span class="menu-btn-index">04</span>
+                        <span class="menu-btn-text">
+                            <span class="menu-btn-label">SETTINGS</span>
+                            <span class="menu-btn-sub">Audio, visuals &amp; assists</span>
+                        </span>
+                        <span class="menu-btn-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+                </nav>
+
+                <div class="menu-footer">
+                    <button id="btn-controls" type="button" class="text-link-btn">
+                        VIEW KEYBOARD CONTROLS
+                    </button>
+                    <span class="build-meta">BUILD 0.4.0 &middot; <kbd>ESC</kbd> BACK</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             START RACE — Team & Grand Prix Circuit Selection
+             ================================================================ -->
+        <section id="race-select-overlay" class="overlay screen-overlay hidden" aria-hidden="true" aria-label="Race Selection">
+            <div class="screen-panel screen-panel-wide">
+                <div class="screen-header">
+                    <div class="screen-header-left">
+                        <button type="button" class="back-btn" data-nav-back>&larr; BACK</button>
+                        <div>
+                            <div class="eyebrow"><span class="accent-bar"></span><span>GRAND PRIX WEEKEND</span></div>
+                            <h2 class="screen-title">SELECT CIRCUIT &amp; TEAM</h2>
+                        </div>
+                    </div>
+                    <span class="screen-chip">5 CIRCUITS &middot; 10 TEAMS</span>
+                </div>
+
+                <div class="mode-selector-bar" role="group" aria-label="Race mode">
+                    <button type="button" class="mode-card active" data-race-mode="WEEKEND" aria-pressed="true">
+                        <span class="mode-card-title">GP WEEKEND</span>
+                        <span class="mode-card-sub">Practice &rarr; Quali &rarr; Grid &rarr; Race</span>
+                    </button>
+                    <button type="button" class="mode-card" data-race-mode="QUICK_RACE" aria-pressed="false">
+                        <span class="mode-card-title">QUICK RACE</span>
+                        <span class="mode-card-sub">Start straight from the grid</span>
+                    </button>
+                    <button type="button" class="mode-card" data-race-mode="TIME_TRIAL" aria-pressed="false">
+                        <span class="mode-card-title">TIME TRIAL</span>
+                        <span class="mode-card-sub">Solo vs clock &middot; Saved PRs</span>
+                    </button>
+                    <button type="button" class="mode-card" data-race-mode="PRACTICE" aria-pressed="false">
+                        <span class="mode-card-title">PRACTICE</span>
+                        <span class="mode-card-sub">Free testing &amp; tyre checks</span>
+                    </button>
+                </div>
+
+                <div class="race-team-section">
+                    <span class="option-label">SELECT TEAM (SYNCED WITH GARAGE)</span>
+                    <div id="race-team-strip" class="race-team-strip" role="group" aria-label="Formula 1 teams"></div>
+                </div>
+
+                <div id="track-grid" class="track-grid track-grid-5" aria-label="Available Grand Prix circuits"></div>
+
+                <div class="race-options-bar">
+                    <div class="option-group">
+                        <span class="option-label">RACE LENGTH</span>
+                        <div id="lap-selector" class="segmented">
+                            <button type="button" class="seg-btn" data-value="3">3 LAPS</button>
+                            <button type="button" class="seg-btn" data-value="5">5 LAPS</button>
+                            <button type="button" class="seg-btn" data-value="10">10 LAPS</button>
+                        </div>
+                    </div>
+
+                    <div class="option-group">
+                        <span class="option-label">DIFFICULTY</span>
+                        <div id="difficulty-selector" class="segmented">
+                            <button type="button" class="seg-btn" data-value="EASY">EASY</button>
+                            <button type="button" class="seg-btn active" data-value="MEDIUM">MED</button>
+                            <button type="button" class="seg-btn" data-value="HARD">HARD</button>
+                            <button type="button" class="seg-btn" data-value="PRO">PRO</button>
+                        </div>
+                    </div>
+
+                    <div class="option-group">
+                        <span class="option-label">AI OPPONENTS</span>
+                        <div id="opponent-selector" class="segmented">
+                            <button type="button" class="seg-btn" data-value="1">1</button>
+                            <button type="button" class="seg-btn" data-value="3">3</button>
+                            <button type="button" class="seg-btn active" data-value="5">5</button>
+                        </div>
+                    </div>
+
+                    <div class="option-group">
+                        <span class="option-label">CONDITIONS</span>
+                        <div id="weather-selector" class="segmented">
+                            <button type="button" class="seg-btn" data-value="NIGHT">NIGHT</button>
+                            <button type="button" class="seg-btn" data-value="DUSK">DUSK</button>
+                            <button type="button" class="seg-btn" data-value="CLEAR">CLEAR</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="screen-footer">
+                    <div class="summary-block">
+                        <span id="race-summary-track" class="summary-title">BRITISH GRAND PRIX — Silverstone Circuit</span>
+                        <span id="race-summary-meta" class="summary-meta">United Kingdom &middot; 3 LAPS &middot; 9 OPPONENTS &middot; CLEAR &middot; Ferrari</span>
+                    </div>
+                    <button id="btn-launch-grid" type="button" class="btn btn-primary">
+                        <span>START DRIVING</span>
+                        <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             GARAGE — Stage 3 Full-Screen Interactive F1 Garage
+             ================================================================ -->
+        <section id="garage-overlay" class="overlay screen-overlay garage-fullscreen-overlay hidden" aria-hidden="true" aria-label="Garage Vehicle Selection and Customization">
+            <div class="garage-shell">
+                <div class="garage-topbar">
+                    <div class="screen-header-left">
+                        <button type="button" class="back-btn" data-nav-back>&larr; BACK TO MENU</button>
+                        <div>
+                            <div class="eyebrow"><span class="accent-bar"></span><span>PADDOCK BAY 01 &middot; ENGINEERING SUITE</span></div>
+                            <h2 class="screen-title">F1 GARAGE</h2>
+                        </div>
+                    </div>
+                    <div class="garage-topbar-right">
+                        <span id="garage-car-class" class="screen-chip">ALL-ROUNDER</span>
+                        <span id="garage-car-status" class="garage-status-pill is-equipped">EQUIPPED</span>
+                    </div>
+                </div>
+
+                <div class="garage-grid">
+                    <!-- LEFT: Vehicle Selection Panel (5 Fictional Cars) -->
+                    <aside class="garage-col-left" aria-label="Vehicle Selection">
+                        <div class="garage-panel-heading">
+                            <span>VEHICLES</span>
+                            <span class="garage-heading-meta">5 CHASSIS</span>
+                        </div>
+                        <div id="garage-car-list" class="garage-car-list" role="group" aria-label="Available Formula cars"></div>
+                    </aside>
+
+                    <!-- CENTER: Large Detailed Car Showcase + Customization Dock -->
+                    <div class="garage-col-center">
+                        <div id="garage-showcase-stage" class="garage-showcase-stage">
+                            <div class="garage-stage-header">
+                                <div>
+                                    <span id="garage-car-team" class="showcase-team">Scuderia Veloce</span>
+                                    <h3 id="garage-car-name" class="garage-stage-title">VX-26 CRIMSON</h3>
+                                </div>
+                                <span id="garage-car-number" class="showcase-number-xl">#07</span>
+                            </div>
+
+                            <div class="garage-spotlight-bg" aria-hidden="true"></div>
+                            <div id="garage-car-showcase" class="garage-car-showcase-lg"></div>
+
+                            <div class="garage-stage-footer">
+                                <p id="garage-car-desc" class="garage-stage-desc"></p>
+                                <div class="garage-speed-badge">
+                                    <span class="hud-label">EST. TOP SPEED</span>
+                                    <span id="garage-top-speed" class="showcase-speed">344 KM/H</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Customization Dock: Paint + Livery + Actions -->
+                        <div class="garage-custom-dock">
+                            <div class="custom-group">
+                                <div class="custom-head">
+                                    <span class="garage-panel-label">PAINT COLOR</span>
+                                    <button id="btn-reset-custom" type="button" class="text-link-btn">RESET CUSTOMIZATION</button>
+                                </div>
+                                <div id="garage-paint-grid" class="paint-grid" role="group" aria-label="Paint colors"></div>
+                            </div>
+
+                            <div class="custom-group">
+                                <span class="garage-panel-label">RACING LIVERY</span>
+                                <div id="garage-livery-grid" class="livery-grid" role="group" aria-label="Racing liveries"></div>
+                            </div>
+
+                            <div class="garage-action-bar">
+                                <button id="btn-garage-action" type="button" class="btn btn-primary garage-primary-btn">
+                                    EQUIPPED
+                                </button>
+                                <button id="btn-equip-car" type="button" class="btn btn-secondary">
+                                    <span>GO TO RACE</span>
+                                    <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: Live Specifications & Performance Upgrades -->
+                    <aside class="garage-col-right" aria-label="Specifications and Upgrades">
+                        <div class="garage-side-card">
+                            <div class="garage-panel-heading">
+                                <span>SPECIFICATIONS</span>
+                                <span class="garage-heading-meta">LIVE TELEMETRY</span>
+                            </div>
+                            <div id="garage-stats" class="garage-specs-list"></div>
+                        </div>
+
+                    <div class="garage-side-card garage-side-card-grow">
+                            <div class="garage-panel-heading">
+                                <span>UPGRADES</span>
+                                <span class="garage-heading-meta">MAX LVL 5</span>
+                            </div>
+                            <div id="garage-upgrade-list" class="upgrade-list"></div>
+                        </div>
+
+                        <div class="garage-side-card">
+                            <div class="garage-panel-heading">
+                                <span>DRIVER &amp; REWARDS</span>
+                                <span id="garage-rewards-count" class="garage-heading-meta">2 / 9 UNLOCKED</span>
+                            </div>
+                            <div class="driver-gear-box">
+                                <label class="setting-row-head"><span>Driver Name</span></label>
+                                <div class="driver-edit-row driver-edit-single">
+                                    <input id="garage-driver-name" type="text" class="driver-input-name" maxlength="24" placeholder="Enter driver name" />
+                                    <button id="btn-save-driver-name" type="button" class="driver-save-btn">SAVE</button>
+                                </div>
+                                <div id="garage-rewards-grid" class="rewards-grid"></div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             CAREER MODE — Interactive Championship Hub
+             ================================================================ -->
+        <section id="career-overlay" class="overlay screen-overlay hidden" aria-hidden="true" aria-label="Championship Hub">
+            <div class="screen-panel screen-panel-wide">
+                <div class="screen-header">
+                    <div class="screen-header-left">
+                        <button type="button" class="back-btn" data-nav-back>&larr; BACK</button>
+                        <div>
+                            <div class="eyebrow"><span class="accent-bar"></span><span>WORLD CHAMPIONSHIP &middot; 10 TEAMS &middot; 5 ROUNDS</span></div>
+                            <h2 class="screen-title">CHAMPIONSHIP HUB</h2>
+                        </div>
+                    </div>
+                    <span id="champ-round-badge" class="screen-chip chip-cyan">ROUND 01 / 05</span>
+                </div>
+
+                <div class="champ-layout">
+                    <!-- Left Column: Team Selector, Team Info Card, Configurable Driver Lineup -->
+                    <div class="career-col">
+                        <div class="panel-box">
+                            <div class="panel-box-head">
+                                <h3 class="panel-box-title">SELECT TEAM (10 TEAMS)</h3>
+                                <button id="btn-champ-garage" type="button" class="text-link-btn">OPEN IN GARAGE</button>
+                            </div>
+                            <div id="champ-team-grid" class="champ-team-grid" role="group" aria-label="Championship teams"></div>
+                        </div>
+
+                        <div id="champ-team-card" class="panel-box champ-team-card"></div>
+
+                        <div class="panel-box">
+                            <h3 class="panel-box-title">CONFIGURABLE DRIVER LINEUP</h3>
+                            <p class="driver-note">Customize driver names &amp; numbers for the selected team. Saved locally.</p>
+                            <div id="champ-driver-editor" class="driver-editor"></div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Race Weekend Card & Standings Table -->
+                    <div class="career-col">
+                        <div id="champ-weekend-card" class="next-event-card champ-weekend-card"></div>
+
+                        <div class="panel-box panel-box-grow">
+                            <div class="panel-box-head standings-head">
+                                <h3 class="panel-box-title">CHAMPIONSHIP STANDINGS</h3>
+                                <div class="segmented segmented-compact">
+                                    <button id="tab-standings-constructors" type="button" class="seg-btn active" aria-pressed="true">CONSTRUCTORS</button>
+                                    <button id="tab-standings-drivers" type="button" class="seg-btn" aria-pressed="false">DRIVERS</button>
+                                </div>
+                            </div>
+                            <div class="table-wrap standings-scroll">
+                                <table class="standings-table">
+                                    <thead id="champ-standings-head"></thead>
+                                    <tbody id="champ-standings-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="panel-box">
+                            <div class="panel-box-head">
+                                <h3 class="panel-box-title">CAREER STATISTICS (REAL RESULTS)</h3>
+                                <button id="btn-open-reset-career" type="button" class="text-link-btn">RESET CAREER</button>
+                            </div>
+                            <div id="career-real-stats" class="career-stats-grid career-stats-4"></div>
+                            <div id="career-history-wrap" class="career-history-wrap">
+                                <span class="option-label">RECENT RACE HISTORY</span>
+                                <div id="career-history-list" class="career-history-list"></div>
+                            </div>
+                        </div>
+
+                        <div class="champ-actions-bar">
+                            <button id="btn-sim-round" type="button" class="btn btn-secondary">
+                                SIMULATE WEEKEND
+                            </button>
+                            <button id="btn-reset-season" type="button" class="btn btn-secondary">
+                                RESET SEASON
+                            </button>
+                            <button id="btn-career-race" type="button" class="btn btn-primary">
+                                <span>SELECT CIRCUIT</span>
+                                <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <p class="legal-note">Fan-made interactive game concept. Team and circuit names used for reference; visuals, liveries, and schematic track layouts are original.</p>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             SETTINGS — Audio, Display & Assists Panel
+             ================================================================ -->
+        <section id="settings-overlay" class="overlay screen-overlay hidden" aria-hidden="true" aria-label="Settings">
+            <div class="screen-panel screen-panel-narrow">
+                <div class="screen-header">
+                    <div class="screen-header-left">
+                        <button type="button" class="back-btn" data-nav-back>&larr; BACK</button>
+                        <div>
+                            <div class="eyebrow"><span class="accent-bar"></span><span>SYSTEM CONFIGURATION</span></div>
+                            <h2 class="screen-title">SETTINGS</h2>
+                        </div>
+                    </div>
+                    <span class="screen-chip">AUTO-SAVED</span>
+                </div>
+
+                <div id="settings-panel" class="settings-grid">
+                    <div class="panel-box">
+                        <h3 class="panel-box-title">AUDIO MIXER</h3>
+                        <label class="setting-range">
+                            <span class="setting-row-head">
+                                <span>Master Volume</span>
+                                <span id="setting-master-val" class="setting-val">80%</span>
+                            </span>
+                            <input id="setting-master" type="range" min="0" max="100" value="80">
+                        </label>
+                        <label class="setting-range">
+                            <span class="setting-row-head">
+                                <span>Engine &amp; Turbo Volume</span>
+                                <span id="setting-engine-val" class="setting-val">90%</span>
+                            </span>
+                            <input id="setting-engine" type="range" min="0" max="100" value="90">
+                        </label>
+                        <label class="setting-range">
+                            <span class="setting-row-head">
+                                <span>Environment (Wind / Crowd)</span>
+                                <span id="setting-env-val" class="setting-val">65%</span>
+                            </span>
+                            <input id="setting-env" type="range" min="0" max="100" value="65">
+                        </label>
+                        <label class="setting-range">
+                            <span class="setting-row-head">
+                                <span>Tyres &amp; Collisions</span>
+                                <span id="setting-tyres-val" class="setting-val">80%</span>
+                            </span>
+                            <input id="setting-tyres" type="range" min="0" max="100" value="80">
+                        </label>
+                        <label class="setting-range">
+                            <span class="setting-row-head">
+                                <span>UI &amp; Race Signals</span>
+                                <span id="setting-ui-val" class="setting-val">85%</span>
+                            </span>
+                            <input id="setting-ui" type="range" min="0" max="100" value="85">
+                        </label>
+                        <label class="toggle-row">
+                            <span>Mute All Audio</span>
+                            <input id="setting-mute" type="checkbox" class="toggle-input">
+                            <span class="toggle-switch" aria-hidden="true"></span>
+                        </label>
+                    </div>
+
+                    <div class="panel-box">
+                        <h3 class="panel-box-title">DISPLAY &amp; CAMERA</h3>
+                        <label class="setting-select">
+                            <span>Graphics Quality</span>
+                            <select id="setting-graphics">
+                                <option value="LOW">Low (Lightweight)</option>
+                                <option value="MEDIUM">Medium (Balanced)</option>
+                                <option value="HIGH">High (Detailed)</option>
+                            </select>
+                        </label>
+                        <label class="setting-select">
+                            <span>Default Camera</span>
+                            <select id="setting-camera">
+                                <option value="CHASE">Chase Cam</option>
+                                <option value="TV POD">T-Cam (TV Pod)</option>
+                                <option value="COCKPIT">Cockpit View</option>
+                            </select>
+                        </label>
+                        <label class="setting-select">
+                            <span>Speed Units</span>
+                            <select id="setting-units">
+                                <option value="KM/H">KM/H (Metric)</option>
+                                <option value="MPH">MPH (Imperial)</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <div class="panel-box settings-span-full">
+                        <h3 class="panel-box-title">DRIVING ASSISTS &amp; TELEMETRY</h3>
+                        <div class="toggles-grid">
+                            <label class="toggle-row">
+                                <span>Dynamic Racing Line</span>
+                                <input id="setting-racing-line" type="checkbox" class="toggle-input">
+                                <span class="toggle-switch" aria-hidden="true"></span>
+                            </label>
+                            <label class="toggle-row">
+                                <span>Traction Control (TC)</span>
+                                <input id="setting-tc" type="checkbox" class="toggle-input">
+                                <span class="toggle-switch" aria-hidden="true"></span>
+                            </label>
+                            <label class="toggle-row">
+                                <span>Anti-Lock Brakes (ABS)</span>
+                                <input id="setting-abs" type="checkbox" class="toggle-input">
+                                <span class="toggle-switch" aria-hidden="true"></span>
+                            </label>
+                            <label class="toggle-row">
+                                <span>Show FPS Telemetry</span>
+                                <input id="setting-fps" type="checkbox" class="toggle-input">
+                                <span class="toggle-switch" aria-hidden="true"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="screen-footer">
+                    <button id="btn-reset-settings" type="button" class="btn btn-secondary">
+                        RESET DEFAULTS
+                    </button>
+                    <button id="btn-save-settings" type="button" class="btn btn-primary">
+                        SAVE SETTINGS
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             Standby Race Telemetry HUD Overlay (Grid Preview / Future Race)
+             ================================================================ -->
+        <section id="hud-overlay" class="hud-overlay hidden" aria-hidden="true" aria-label="Race Telemetry HUD">
+            <header class="hud-top">
+                <div class="hud-group">
+                    <div class="hud-chip">
+                        <span class="hud-label">POSITION</span>
+                        <span id="hud-position" class="hud-value hud-pos">P1</span>
+                    </div>
+                    <div class="hud-chip">
+                        <span class="hud-label">LAP</span>
+                        <span class="hud-value"><span id="hud-lap">1</span><span class="hud-dim">/<span id="hud-total-laps">3</span></span></span>
+                    </div>
+                    <div class="hud-chip">
+                        <span class="hud-label">SESSION</span>
+                        <span id="hud-timer" class="hud-value hud-mono">00:00.000</span>
+                    </div>
+                    <div class="hud-chip hud-chip-intervals">
+                        <span class="hud-label">INTERVALS</span>
+                        <span class="interval-line"><span>AHD</span><strong id="hud-gap-ahead">LEAD</strong></span>
+                        <span class="interval-line"><span>BHD</span><strong id="hud-gap-behind">--</strong></span>
+                    </div>
+                </div>
+
+                <div class="hud-center-stack">
+                    <div class="hud-notice">
+                        <span class="pulse-dot"></span>
+                        <span id="hud-track-badge">SILVERSTONE &middot; RACE</span>
+                    </div>
+                    <!-- Dynamic Flag / Lock-up / Track-Limits Penalty Banner -->
+                    <div id="hud-flag-banner" class="hud-flag-banner hidden" role="status" aria-live="polite">GREEN FLAG</div>
+                </div>
+
+                <div class="hud-actions">
+                    <button id="btn-hud-next-session" type="button" class="hud-btn hud-btn-accent hidden" title="Advance session">TO QUALIFYING &rarr;</button>
+                    <button id="btn-hud-cam" type="button" class="hud-btn" title="Change Camera (C)">CAM: CHASE</button>
+                    <button id="btn-hud-reset" type="button" class="hud-btn" title="Reset Car (R)">RESET</button>
+                    <button id="btn-hud-touch" type="button" class="hud-btn" title="Toggle Touch Controls">TOUCH</button>
+                    <button id="btn-hud-pause" type="button" class="hud-btn" title="Pause (Esc / P)">PAUSE</button>
+                    <button id="btn-hud-menu" type="button" class="hud-btn" title="Return to Menu">MENU</button>
+                </div>
+            </header>
+
+            <!-- Dedicated Corner Circuit Minimap (separate HUD element) -->
+            <div class="minimap-hud" aria-label="Circuit minimap">
+                <span id="minimap-label" class="minimap-label">MINIMAP &middot; GBR</span>
+                <canvas id="minimap-canvas" width="184" height="104"></canvas>
+            </div>
+
+            <!-- Broadcast Live Race Tower (P1..P6 AI & Player Standings) -->
+            <aside id="race-tower" class="race-tower" aria-label="Live race standings">
+                <div class="tower-head">LIVE ORDER</div>
+                <div id="race-tower-list" class="tower-list"></div>
+            </aside>
+
+            <!-- Time Trial / Practice / Qualifying Live Lap Clock -->
+            <aside id="lap-clock-panel" class="lap-clock-panel hidden" aria-hidden="true" aria-label="Lap timing">
+                <div class="tower-head" id="lap-clock-title">LAP TIMING</div>
+                <div class="clock-row"><span>CURRENT</span><strong id="clock-current">00:00.000</strong></div>
+                <div class="clock-row"><span>LAST</span><strong id="clock-last">--:--.---</strong></div>
+                <div class="clock-row"><span>BEST</span><strong id="clock-best" class="clock-best">--:--.---</strong></div>
+                <div class="clock-row"><span>DISTANCE</span><strong id="clock-dist">0.00 / 5.89 KM</strong></div>
+            </aside>
+
+            <!-- On-Screen Mobile Touch Controls (auto-toggleable on any device) -->
+            <div id="touch-controls" class="touch-controls hidden" aria-hidden="true" aria-label="Touch driving controls">
+                <div class="touch-left">
+                    <button type="button" class="touch-btn" data-touch-action="steerLeft" aria-label="Steer Left">&larr;</button>
+                    <button type="button" class="touch-btn" data-touch-action="steerRight" aria-label="Steer Right">&rarr;</button>
+                </div>
+                <div class="touch-right">
+                    <div class="touch-row">
+                        <button id="touch-shift-down" type="button" class="touch-btn touch-sm">Q-</button>
+                        <button id="touch-shift-up" type="button" class="touch-btn touch-sm">E+</button>
+                        <button id="touch-drs" type="button" class="touch-btn touch-sm touch-drs">DRS</button>
+                    </div>
+                    <div class="touch-row">
+                        <button type="button" class="touch-btn touch-brake" data-touch-action="brake">BRK</button>
+                        <button type="button" class="touch-btn touch-hb" data-touch-action="handbrake">HB</button>
+                        <button type="button" class="touch-btn touch-gas" data-touch-action="accelerate">GAS</button>
+                    </div>
+                </div>
+            </div>
+
+            <footer class="hud-bottom">
+                <!-- 4-Tire Telemetry Widget + Fuel Bar + Compound Switcher -->
+                <div class="tire-widget" aria-label="Tire and fuel telemetry">
+                    <div class="tire-widget-head">
+                        <span class="hud-label">TIRES &middot; <span id="hud-tire-compound">SOFT</span></span>
+                        <div class="compound-row">
+                            <button type="button" class="comp-btn active" data-tire-compound="SOFT" title="Soft Compound">S</button>
+                            <button type="button" class="comp-btn" data-tire-compound="MEDIUM" title="Medium Compound">M</button>
+                            <button type="button" class="comp-btn" data-tire-compound="HARD" title="Hard Compound">H</button>
+                            <button type="button" class="comp-btn" data-tire-compound="INTER" title="Intermediate Compound">I</button>
+                        </div>
+                    </div>
+                    <div class="tire-grid">
+                        <div class="tire-cell"><span class="tire-pos">FL</span><span id="tire-fl" class="tire-val temp-cold">100% &middot; 68°</span></div>
+                        <div class="tire-cell"><span class="tire-pos">FR</span><span id="tire-fr" class="tire-val temp-cold">100% &middot; 68°</span></div>
+                        <div class="tire-cell"><span class="tire-pos">RL</span><span id="tire-rl" class="tire-val temp-cold">100% &middot; 70°</span></div>
+                        <div class="tire-cell"><span class="tire-pos">RR</span><span id="tire-rr" class="tire-val temp-cold">100% &middot; 70°</span></div>
+                    </div>
+                    <div class="fuel-row">
+                        <span class="hud-label">FUEL</span>
+                        <div class="fuel-bar"><div id="hud-fuel-fill" class="fuel-fill" style="width:100%"></div></div>
+                        <span id="hud-fuel-text" class="fuel-text">105 KG</span>
+                    </div>
+                </div>
+
+                <div class="hud-hint hud-hint-compact">
+                    <kbd>WASD</kbd>/<kbd>&larr;&uarr;&darr;&rarr;</kbd> Drive &middot; <kbd>Space</kbd> HB &middot; <kbd>E</kbd>/<kbd>Q</kbd> Shift &middot; <kbd>F</kbd> DRS &middot; <kbd>R</kbd> Reset &middot; <kbd>C</kbd> Cam
+                </div>
+
+                <div class="telemetry-cluster telemetry-cluster-pro">
+                    <div class="telemetry-top-strip">
+                        <div id="hud-rpm-leds" class="rpm-leds" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                        <span id="hud-rpm-text" class="rpm-text">4,000 RPM</span>
+                    </div>
+                    <div class="telemetry-main-row">
+                        <button id="btn-hud-drs" type="button" class="drs-btn" title="Toggle DRS in zone (F)">DRS OFF</button>
+                        <div class="telemetry-divider"></div>
+                        <div class="telemetry-gear">
+                            <span class="hud-label">GEAR</span>
+                            <span id="hud-gear" class="gear-value">1</span>
+                        </div>
+                        <button id="btn-hud-trans" type="button" class="trans-btn" title="Toggle Automatic / Manual Transmission">AUTO</button>
+                        <div class="telemetry-divider"></div>
+                        <div class="telemetry-speed">
+                            <span id="hud-speed" class="speed-value">000</span>
+                            <span id="hud-speed-unit" class="speed-unit">KM/H</span>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section id="pause-overlay" class="overlay modal-backdrop hidden" aria-hidden="true" aria-label="Paused">
+            <div class="modal-card modal-compact">
+                <div class="eyebrow"><span class="accent-bar"></span><span>SESSION PAUSED</span></div>
+                <h2 class="modal-title">PIT WALL HOLD</h2>
+                <div class="modal-actions">
+                    <button id="btn-resume" type="button" class="btn btn-primary">RESUME</button>
+                    <button id="btn-pause-menu" type="button" class="btn btn-secondary">MAIN MENU</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Qualifying Results & Starting Grid Overlay -->
+        <section id="grid-overlay" class="overlay modal-backdrop hidden" aria-hidden="true" aria-label="Starting Grid">
+            <div class="modal-card finish-card">
+                <div class="eyebrow"><span class="accent-bar"></span><span id="grid-circuit-label">QUALIFYING RESULTS</span></div>
+                <h2 id="grid-title" class="modal-title finish-title">STARTING GRID</h2>
+                <div class="table-wrap">
+                    <table class="standings-table">
+                        <thead>
+                            <tr>
+                                <th>POS</th>
+                                <th>TEAM</th>
+                                <th>BEST LAP</th>
+                                <th class="col-pts">GAP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="grid-standings-body"></tbody>
+                    </table>
+                </div>
+                <div class="finish-actions">
+                    <button id="btn-grid-start-race" type="button" class="btn btn-primary">LIGHTS OUT &mdash; START RACE</button>
+                    <button id="btn-grid-menu" type="button" class="btn btn-secondary">MAIN MENU</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Checkered Flag Race Results & Podium Celebration Overlay -->
+        <section id="finish-overlay" class="overlay modal-backdrop hidden" aria-hidden="true" aria-label="Race Results">
+            <div class="modal-card finish-card">
+                <div class="celebration-head">
+                    <div id="finish-trophy" class="finish-trophy hidden" aria-hidden="true">
+                        <svg viewBox="0 0 64 64" width="44" height="44">
+                            <path d="M18 10 h28 v18 c0 9-6 16-14 16 s-14-7-14-16 z" fill="currentColor"/>
+                            <path d="M18 14 h-7 c0 10 3 15 9 16 M46 14 h7 c0 10-3 15-9 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                            <rect x="28" y="42" width="8" height="10" fill="currentColor"/>
+                            <rect x="20" y="51" width="24" height="5" rx="2" fill="currentColor"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="eyebrow"><span class="accent-bar"></span><span id="finish-circuit-label">CHEQUERED FLAG</span></div>
+                        <h2 id="finish-title" class="modal-title finish-title">P1 &middot; RACE FINISHED</h2>
+                    </div>
+                </div>
+                <div id="finish-unlocks" class="finish-unlocks hidden"></div>
+                <div class="finish-stats-row">
+                    <div class="finish-stat">
+                        <span class="hud-label">TOTAL TIME</span>
+                        <span id="finish-total-time" class="finish-stat-val">00:00.000</span>
+                    </div>
+                    <div class="finish-stat">
+                        <span class="hud-label">BEST LAP</span>
+                        <span id="finish-best-lap" class="finish-stat-val">--:--.---</span>
+                    </div>
+                    <div class="finish-stat">
+                        <span class="hud-label">CREDITS EARNED</span>
+                        <span id="finish-credits" class="finish-stat-val finish-credits">+0 CR</span>
+                    </div>
+                    <div class="finish-stat">
+                        <span class="hud-label">POINTS</span>
+                        <span id="finish-points" class="finish-stat-val finish-pts">+0 PTS</span>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="standings-table">
+                        <thead>
+                            <tr>
+                                <th>POS</th>
+                                <th>TEAM</th>
+                                <th class="col-pts">GAP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="finish-standings-body"></tbody>
+                    </table>
+                </div>
+                <div class="finish-actions">
+                    <button id="btn-finish-retry" type="button" class="btn btn-primary">RACE AGAIN</button>
+                    <button id="btn-finish-garage" type="button" class="btn btn-secondary">GARAGE</button>
+                    <button id="btn-finish-standings" type="button" class="btn btn-secondary">STANDINGS</button>
+                    <button id="btn-finish-menu" type="button" class="btn btn-secondary">MAIN MENU</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Career Reset Confirmation Dialog -->
+        <section id="confirm-reset-modal" class="overlay modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Confirm Career Reset">
+            <div class="modal-card modal-compact">
+                <div class="eyebrow"><span class="accent-bar"></span><span>CONFIRM ACTION</span></div>
+                <h2 class="modal-title">RESET CAREER?</h2>
+                <p class="tagline" style="margin: 12px 0 18px;">This permanently clears career stats, race history, and unlocked rewards. Are you sure?</p>
+                <div class="modal-actions">
+                    <button id="btn-confirm-reset-yes" type="button" class="btn btn-primary">YES, RESET CAREER</button>
+                    <button id="btn-confirm-reset-cancel" type="button" class="btn btn-secondary">CANCEL</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Controls Modal -->
+        <section id="controls-modal" class="overlay modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="controls-title">
+            <div class="modal-card">
+                <div class="modal-header">
+                    <div>
+                        <div class="eyebrow"><span class="accent-bar"></span><span>INPUT CONFIGURATION</span></div>
+                        <h2 id="controls-title" class="modal-title">RACING CONTROLS</h2>
+                    </div>
+                    <button id="btn-close-controls" type="button" class="icon-close" aria-label="Close controls modal">&times;</button>
+                </div>
+
+                <ul class="controls-list">
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>W</kbd> / <kbd>&uarr;</kbd></span>
+                        <span class="control-action">Accelerate</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>S</kbd> / <kbd>&darr;</kbd></span>
+                        <span class="control-action">Brake / Reverse</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>A</kbd> <kbd>D</kbd> / <kbd>&larr;</kbd> <kbd>&rarr;</kbd></span>
+                        <span class="control-action">Steer Left / Right</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>Space</kbd></span>
+                        <span class="control-action">Handbrake / Drift</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>E</kbd> / <kbd>Q</kbd></span>
+                        <span class="control-action">Upshift / Downshift</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>F</kbd></span>
+                        <span class="control-action">DRS Toggle (in zone)</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>R</kbd></span>
+                        <span class="control-action">Reset Car to Track</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>C</kbd></span>
+                        <span class="control-action">Change Camera Mode</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>Esc</kbd> / <kbd>P</kbd></span>
+                        <span class="control-action">Pause / Resume Game</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                    <li class="control-row">
+                        <span class="control-keys"><kbd>F3</kbd></span>
+                        <span class="control-action">Toggle FPS Counter</span>
+                        <span class="control-badge active">Active</span>
+                    </li>
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <!-- Local Three.js (UMD classic script — works offline via file:// and http://) -->
+    <script src="assets/vendor/three.min.js" defer></script>
+    <!-- Classic deferred scripts using shared UltimateF1 namespace (works via file:// and http://) -->
+    <script src="js/config.js" defer></script>
+    <script src="js/teams.js" defer></script>
+    <script src="js/circuits.js" defer></script>
+    <script src="js/data.js" defer></script>
+    <script src="js/input.js" defer></script>
+    <script src="js/entities.js" defer></script>
+    <script src="js/car3d.js" defer></script>
+    <script src="js/world3d.js" defer></script>
+    <script src="js/renderer.js" defer></script>
+    <script src="js/physics.js" defer></script>
+    <script src="js/audio.js" defer></script>
+    <script src="js/modes.js" defer></script>
+    <script src="js/career.js" defer></script>
+    <script src="js/ai.js" defer></script>
+    <script src="js/garage.js" defer></script>
+    <script src="js/championship.js" defer></script>
+    <script src="js/menu.js" defer></script>
+    <script src="js/hud.js" defer></script>
+    <script src="game.js" defer></script>
+</body>
+</html>
